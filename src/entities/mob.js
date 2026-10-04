@@ -115,6 +115,7 @@ const LOS_GRACE = 3; // s sans ligne de vue avant de perdre l'aggro et repartir 
 const HIT_FLASH_DURATION = 0.25;
 const HIT_FLASH_COLOR = new THREE.Color(0xff8a8a);
 const NORMAL_COLOR = new THREE.Color(0xffffff);
+const WHITE_COLOR = new THREE.Color(0xffffff); // clignotement du Rampant (cf. CREEPER_FUSE_*) -- distinct de NORMAL_COLOR même s'il a la même valeur, pour ne pas dépendre de leur égalité accidentelle
 
 // Knockback (coup reçu) : recule le mob d'environ 1 bloc dans l'axe attaquant -> mob,
 // étalé sur une courte durée plutôt qu'un téléportage instantané (plus lisible, et
@@ -207,6 +208,13 @@ export class Mob extends Entity {
       Array.isArray(p.material) ? p.material : [p.material],
     );
     this.flashTimer = 0;
+    // Rampant (ai: 'explode') uniquement : les textures d'origine de chaque matériau,
+    // retirées puis remises pendant le clignotement (cf. update()) -- `.color` seul ne
+    // peut pas rendre un matériau plus "blanc" que NORMAL_COLOR (déjà blanc, 0xffffff :
+    // un simple multiplicateur neutre sur la texture), donc le clignotement enlève la
+    // texture elle-même le temps du "flash" pour obtenir un VRAI blanc plein, pas une
+    // teinte. Vide pour tout autre mob (jamais lu).
+    this.fuseMaps = type === 'rampant' ? this.flashMaterials.map((m) => m.map) : null;
     // Knockback en cours (cf. hit()) : vitesse constante appliquée pendant
     // knockbackTimer secondes, puis retombe à 0 -- voir update().
     this.knockbackTimer = 0;
@@ -330,15 +338,31 @@ export class Mob extends Entity {
         this.flashMaterials.forEach((m) => m.color.copy(NORMAL_COLOR));
       }
     }
-    // Rampant qui siffle (fuseTimer > 0) : blanchit et enfle à mesure que la mèche avance,
-    // comme le vrai jeu -- seulement quand le flash rouge d'un coup n'est PAS actif (sinon
-    // les deux se disputeraient la couleur des mêmes matériaux à chaque frame).
-    if (this.data.ai === 'explode') {
-      const t = this.fuseTimer / CREEPER_FUSE_TIME;
-      this.group.scale.setScalar(1 + 0.3 * t);
-      if (this.flashTimer <= 0) {
-        const glow = NORMAL_COLOR.clone().lerp(new THREE.Color(0xffffff), t * 0.85);
-        this.flashMaterials.forEach((m) => m.color.copy(glow));
+    // Rampant qui siffle (fuseTimer > 0) : clignote en blanc, de plus en plus vite à
+    // mesure que la mèche avance, comme le vrai jeu -- seulement quand le flash rouge
+    // d'un coup n'est PAS actif (sinon les deux se disputeraient la couleur des mêmes
+    // matériaux à chaque frame).
+    if (this.data.ai === 'explode' && this.flashTimer <= 0) {
+      if (this.fuseTimer > 0) {
+        const t = this.fuseTimer / CREEPER_FUSE_TIME;
+        const blinksPerSecond = 0.7 + 1.8 * t; // de ~0,7/s au début à ~2,5/s juste avant l'explosion (retour utilisateur : 3-5x plus lent)
+        const blinkOn = Math.floor(this.fuseTimer * blinksPerSecond * 2) % 2 === 0;
+        // "blink on" : retire la texture le temps du flash -- .color seul ne peut pas
+        // rendre plus blanc que blanc (cf. le commentaire sur fuseMaps au constructeur) --
+        // et remet un blanc plein, pas une teinte verdâtre éclaircie.
+        this.flashMaterials.forEach((m, i) => {
+          m.map = blinkOn ? null : this.fuseMaps[i];
+          m.color.copy(WHITE_COLOR);
+          m.needsUpdate = true;
+        });
+      } else if (this.flashMaterials[0]?.map !== this.fuseMaps[0]) {
+        // mèche redescendue à 0 (le joueur a reculé) : remet la texture si elle était
+        // retirée (ne touche rien si on est déjà au repos, pour ne pas spammer needsUpdate)
+        this.flashMaterials.forEach((m, i) => {
+          m.map = this.fuseMaps[i];
+          m.color.copy(NORMAL_COLOR);
+          m.needsUpdate = true;
+        });
       }
     }
     if (this.sheared) {

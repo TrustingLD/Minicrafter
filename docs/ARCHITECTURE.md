@@ -217,8 +217,12 @@ elle, est attendue et assumée -- annoncée dans le sous-écran Options.
   au lieu de frapper au corps à corps. `fuseTimer` monte tant que le joueur reste à portée
   avec ligne de vue, redescend deux fois plus vite sinon ; à `CREEPER_FUSE_TIME` (1.5s),
   `Mob.explode()` se déclenche.
-- Rendu : blanchit et enfle progressivement avec `fuseTimer` (même système de matériaux
-  que le flash rouge d'un coup, appliqué seulement quand ce flash n'est pas actif).
+- Rendu : clignote en blanc, de plus en plus vite à mesure que `fuseTimer` avance (même
+  système de matériaux que le flash rouge d'un coup, appliqué seulement quand ce flash
+  n'est pas actif). `.color` seul ne peut pas rendre plus blanc que blanc (NORMAL_COLOR
+  est déjà 0xffffff, un multiplicateur neutre) : le clignotement retire la texture elle-
+  même un instant sur deux (`fuseMaps`, capturé une fois à la construction) plutôt que de
+  mettre à l'échelle le mob, qui donnait l'impression qu'il lévitait.
 - `Mob.explode()` délègue au monde/joueur via `ctx.explode(x, y, z)` (nouveau hook, implémenté
   dans main.js : `explodeAt`) puis s'auto-détruit avec `die({ drop: false, sound: false })` --
   **aucune poudre à canon** s'il va au bout de sa mèche. Tué autrement (combat, hit() normal),
